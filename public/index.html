@@ -18,6 +18,12 @@
 </header>
 <main>
   <aside>
+    <label class="formato">Formato
+      <select id="formato">
+        <option value="bac">BAC Credomatic — 3 × 5 con textos (A4)</option>
+        <option value="valtech">VALTECH — 3 × 6 con QR</option>
+      </select>
+    </label>
     <label class="zona" id="zona">
       <input id="archivos" type="file" webkitdirectory multiple>
       <strong>Arrastra aquí tus carpetas</strong>
@@ -30,12 +36,6 @@
     <button id="btnNuevo">Nuevo anexo (otro avalúo)</button>
     <div id="panel" hidden>
       <div class="opciones">
-        <label>Formato
-          <select id="formato">
-            <option value="bac">BAC Credomatic — 3 × 5 con textos (A4)</option>
-            <option value="valtech">VALTECH — 3 × 6 con QR</option>
-          </select>
-        </label>
         <label>Nombre del archivo<input id="nombre" type="text"></label>
         <div id="opValtech" class="opciones sub" hidden>
           <label>Enlace para el QR<input id="enlace" type="url" placeholder="https://…"><small>El QR se genera aquí mismo con el enlace dentro: no vence mientras el enlace funcione.</small></label>
