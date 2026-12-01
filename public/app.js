@@ -417,17 +417,20 @@ function escribir(pdf, t, x, y, fuente, pt, al = 'c') {
 }
 // Línea centrada con los correos en azul.
 function escribirSegmentos(pdf, linea, cx, y, fuente, pt) {
-  const seg = segmentos(linea), ws = seg.map(s => anchoPdf(pdf, s.t, fuente, pt));
+  // Cada segmento se dibuja sin espacios en los bordes; el espacio se suma aparte para que
+  // el correo no quede pegado al texto anterior (en cursiva el espacio se ve muy angosto).
+  const esp = anchoPdf(pdf, ' ', fuente, pt) * 1.6;
+  const seg = segmentos(linea).map(s => ({ ...s, ini: /^\s/.test(s.t), fin: /\s$/.test(s.t), t: s.t.trim() })).filter(s => s.t);
+  const ws = seg.map((s, i) => anchoPdf(pdf, s.t, fuente, pt) + (i < seg.length - 1 && (s.fin || seg[i + 1].ini || s.azul || seg[i + 1].azul) ? esp : 0));
   let x = cx - ws.reduce((a, b) => a + b, 0) / 2;
   seg.forEach((s, i) => {
     pdf.setTextColor(...(s.azul ? [5, 99, 193] : [0, 0, 0]));
-    escribir(pdf, s.t, x, y, fuente, pt, 'l');
-    if (s.azul) { pdf.setDrawColor(5, 99, 193); pdf.setLineWidth(0.15); pdf.line(x, y + 0.4, x + ws[i], y + 0.4); }
+    const w = escribir(pdf, s.t, x, y, fuente, pt, 'l');
+    if (s.azul) { pdf.setDrawColor(5, 99, 193); pdf.setLineWidth(0.15); pdf.line(x, y + 0.4, x + w, y + 0.4); }
     x += ws[i];
   });
   pdf.setTextColor(0);
 }
-
 function cabeceraPdf(pdf, d, L) {
   const C = cabecera(d, L);
   if (d.enlace.trim()) { // QR vectorial: nítido a cualquier zoom
