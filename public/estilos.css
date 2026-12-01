@@ -62,3 +62,11 @@ h2{font-size:14px;margin:18px 0 8px}
 .pie.negrita{font-weight:700;color:#000}
 .correo{color:#0563c1;text-decoration:underline}
 .formato{display:grid;gap:4px;margin-bottom:14px;font-weight:600;font-size:13px}
+#opValtech{margin:0 0 14px}
+.qrcampo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--gris);font-size:12.5px}
+.qrcampo>span:first-child{width:100%}
+.boton{position:relative;font-weight:600;padding:7px 12px;border:1px solid var(--teal);border-radius:6px;background:#fff;color:#22687a;cursor:pointer;font-size:13px}
+.boton:hover{background:#eef6f8}
+.boton input{position:absolute;opacity:0;width:1px;pointer-events:none}
+.boton:focus-within{outline:2px solid var(--teal);outline-offset:2px}
+.qrcampo .quitar{padding:2px 8px}

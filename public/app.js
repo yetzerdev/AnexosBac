@@ -38,7 +38,7 @@ function guardar() {
   clearTimeout(guardarT);
   guardarT = setTimeout(async () => {
     try {
-      const datos = docs.map(d => ({ ...d, fotos: d.fotos.map(f => ({ id: f.id, texto: f.texto, blob: f.blob })) }));
+      const datos = docs.map(d => ({ ...d, qrBmp: undefined, fotos: d.fotos.map(f => ({ id: f.id, texto: f.texto, blob: f.blob })) }));
       const tx = (await db).transaction('kv', 'readwrite');
       tx.objectStore('kv').put({ docs: datos, activo, formatoPref }, 'estado');
       tx.onabort = () => estado('No se pudo guardar el avance en este navegador (sin espacio).', true);
@@ -50,7 +50,7 @@ async function restaurar() {
     const d = await db;
     const s = await new Promise((ok, mal) => { const r = d.transaction('kv').objectStore('kv').get('estado'); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); });
     if (!s) return;
-    for (const x of s.docs) for (const f of x.fotos) await abrir(f);
+    for (const x of s.docs) { for (const f of x.fotos) await abrir(f); if (x.qr) x.qrBmp = await createImageBitmap(x.qr).catch(() => null); }
     docs = [...s.docs.map(completar), ...docs];
     activo = activo || s.activo;
     if (s.formatoPref) formatoPref = s.formatoPref;
@@ -99,7 +99,7 @@ async function prepararFoto(file) {
 function completar(d) {
   d.formato = d.formato || 'bac';
   if (d.papel == null) d.papel = 'oficio';
-  if (d.enlace == null) d.enlace = '';
+  if (d.qr === undefined) d.qr = null; // imagen del QR que sube el usuario
   if (d.ref == null) d.ref = '';
   if (d.izq == null) d.izq = '';
   if (d.encabezado == null) d.encabezado = ENC_VALTECH;
@@ -193,22 +193,6 @@ function dibujar(img, w, h, ajuste, pxmm, borde = 0, color = '#000') {
 }
 const dibujarFoto = (f, d, L, pxmm) => dibujar(f.bmp, L.col, L.foto, d.ajuste, pxmm, L.borde, L.color);
 
-// QR estático: el enlace va escrito dentro del código, así que no vence.
-if (window.qrcode && qrcode.stringToBytesFuncs) qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
-function qrMatriz(texto) {
-  const q = qrcode(0, 'M'); q.addData(texto.trim()); q.make();
-  const n = q.getModuleCount(), m = [];
-  for (let r = 0; r < n; r++) { m.push([]); for (let c = 0; c < n; c++) m[r].push(q.isDark(r, c)); }
-  return m;
-}
-const MARGEN_QR = 2; // módulos blancos alrededor
-function qrCanvas(texto, modulo = 10) {
-  const m = qrMatriz(texto), n = m.length, t = (n + 2 * MARGEN_QR) * modulo;
-  const c = document.createElement('canvas'); c.width = c.height = t;
-  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, t, t); x.fillStyle = '#000';
-  m.forEach((fila, r) => fila.forEach((v, k) => { if (v) x.fillRect((k + MARGEN_QR) * modulo, (r + MARGEN_QR) * modulo, modulo, modulo); }));
-  return c;
-}
 
 // Fuentes: [familia CSS, peso, estilo]
 const FUENTE_CSS = {
@@ -313,7 +297,7 @@ function pintarHojas() {
 function pintarCabecera(hoja, d, L) {
   const C = cabecera(d, L);
   const q = ubicar(el('div', 'qr'), C.qr.x, C.qr.y, C.qr.t, C.qr.t);
-  if (d.enlace.trim()) q.append(qrCanvas(d.enlace, 6)); else { q.classList.add('vacio'); q.textContent = 'QR'; q.title = 'Pega el enlace en el panel para generar el QR'; }
+  if (d.qrBmp) q.append(dibujar(d.qrBmp, C.qr.t, C.qr.t, 'contain', 10)); else { q.classList.add('vacio'); q.textContent = 'QR'; q.title = 'Sube la imagen del QR en el panel'; }
   hoja.append(q);
   if (logo) { const l = ubicar(el('div', 'logo'), C.logo.x, C.logo.y, C.logo.w, C.logo.h); l.append(dibujar(logo, C.logo.w, C.logo.h, 'contain', 7)); hoja.append(l); }
   hoja.append(ubicar(el('div', 'caja'), C.caja.x, C.caja.y, C.caja.w, C.caja.h));
@@ -330,6 +314,11 @@ function pintar() {
   $('vacio').hidden = docs.length > 0; $('panel').hidden = !d;
   $('btnPdf').disabled = $('btnExcel').disabled = !d;
   $('formato').value = d ? d.formato : formatoPref;
+  // Campos VALTECH: visibles desde el inicio, aunque todavía no haya fotos.
+  const v = d || completar({ formato: formatoPref, papel: 'oficio', encabezado: (docs.filter(x => x.formato === 'valtech').pop() || {}).encabezado });
+  $('opValtech').hidden = v.formato !== 'valtech';
+  $('papel').value = v.papel; $('ref').value = v.ref; $('izq').value = v.izq; $('encabezado').value = v.encabezado;
+  $('qrNombre').textContent = d && d.qrBmp ? 'QR cargado' : 'Sin QR'; $('qrQuitar').hidden = !(d && d.qrBmp);
   $('carpetas').replaceChildren(...docs.map(x => {
     const li = el('li', x === d ? 'activa' : '');
     const b = el('button', 'abrir', `${x.nombre} (${x.fotos.length})`);
@@ -345,10 +334,8 @@ function pintar() {
   }));
   if (d) {
     const L = geo(d);
-    $('opValtech').hidden = !L.valtech;
     $('panel').classList.toggle('sin-leyendas', !L.leyendas);
     $('nombre').value = d.nombre; $('ajuste').value = d.ajuste; $('pie').value = d.pie;
-    $('papel').value = d.papel; $('enlace').value = d.enlace; $('ref').value = d.ref; $('izq').value = d.izq; $('encabezado').value = d.encabezado;
     $('cuenta').textContent = `${d.fotos.length} fotos, ${numHojas(d, L)} ${numHojas(d, L) === 1 ? 'hoja' : 'hojas'}`;
     $('tituloLista').firstChild.textContent = L.leyendas ? 'Textos ' : 'Fotos ';
     $('lista').replaceChildren(...d.fotos.map((f, i) => {
@@ -379,9 +366,32 @@ $('formato').onchange = e => {
   }
   $('hojas').scrollTop = 0; pintar(); guardar();
 };
-for (const k of ['papel', 'enlace', 'ref', 'izq', 'encabezado']) {
-  $(k)[k === 'papel' ? 'onchange' : 'oninput'] = e => { docActivo()[k] = e.target.value; pintarHojas(); guardar(); };
+// Si aún no hay anexo, escribir en estos campos lo crea (las fotos llegan después).
+function asegurarDoc() {
+  let d = docActivo();
+  if (!d) { d = nuevoAnexo(); docs.push(d); activo = d.id; }
+  return d;
 }
+for (const k of ['papel', 'ref', 'izq', 'encabezado']) {
+  $(k)[k === 'papel' ? 'onchange' : 'oninput'] = e => {
+    const nuevo = !docActivo(), d = asegurarDoc(); d[k] = e.target.value;
+    if (nuevo) pintar(); else pintarHojas();
+    guardar();
+  };
+}
+$('qrArchivo').onchange = e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  encolar(async () => {
+    let bmp;
+    try { bmp = await createImageBitmap(file); } catch { return estado('No se pudo abrir la imagen del QR. Usa PNG o JPG.', true); }
+    const d = asegurarDoc();
+    if (d.qrBmp) d.qrBmp.close();
+    d.qr = file.slice(0, file.size, file.type); d.qrBmp = bmp;
+    pintar(); guardar(); estado('QR cargado.');
+  });
+};
+$('qrQuitar').onclick = () => { const d = docActivo(); if (!d) return; if (d.qrBmp) d.qrBmp.close(); d.qr = null; d.qrBmp = null; pintar(); guardar(); };
 $('frecuentes').append(...FRECUENTES.map(t => { const o = el('option'); o.value = t; return o; }));
 
 /* ---------- PDF ---------- */
@@ -433,11 +443,7 @@ function escribirSegmentos(pdf, linea, cx, y, fuente, pt) {
 }
 function cabeceraPdf(pdf, d, L) {
   const C = cabecera(d, L);
-  if (d.enlace.trim()) { // QR vectorial: nítido a cualquier zoom
-    const m = qrMatriz(d.enlace), mod = C.qr.t / (m.length + 2 * MARGEN_QR);
-    pdf.setFillColor(0);
-    m.forEach((fila, r) => fila.forEach((v, k) => { if (v) pdf.rect(C.qr.x + (k + MARGEN_QR) * mod, C.qr.y + (r + MARGEN_QR) * mod, mod + 0.01, mod + 0.01, 'F'); }));
-  }
+  if (d.qrBmp) pdf.addImage(dibujar(d.qrBmp, C.qr.t, C.qr.t, 'contain', 24).toDataURL('image/png'), 'PNG', C.qr.x, C.qr.y, C.qr.t, C.qr.t, 'qr' + d.id, 'FAST');
   if (logo) pdf.addImage(dibujar(logo, C.logo.w, C.logo.h, 'contain', 16).toDataURL('image/jpeg', 0.92), 'JPEG', C.logo.x, C.logo.y, C.logo.w, C.logo.h, 'logo', 'NONE');
   pdf.setDrawColor(0); pdf.setLineWidth(0.2); pdf.setLineDashPattern([0.8, 0.6], 0);
   pdf.rect(C.caja.x, C.caja.y, C.caja.w, C.caja.h);
@@ -561,8 +567,8 @@ function hojaValtech(wb, ws, d, L, p) {
     while (r < alturas.length - 1 && y >= alturas[r]) y -= alturas[r++];
     return { nativeCol: c, nativeColOff: Math.round(x * EMU), nativeRow: r, nativeRowOff: Math.round(y * EMU) };
   };
-  if (d.enlace.trim()) {
-    const id = wb.addImage({ base64: qrCanvas(d.enlace, 12).toDataURL('image/png'), extension: 'png' });
+  if (d.qrBmp) {
+    const id = wb.addImage({ base64: dibujar(d.qrBmp, C.qr.t, C.qr.t, 'contain', 24).toDataURL('image/png'), extension: 'png' });
     ws.addImage(id, { tl: ancla(C.qr.x, C.qr.y), ext: { width: pxDe(C.qr.t), height: pxDe(C.qr.t) }, editAs: 'oneCell' });
   }
   if (logo) {

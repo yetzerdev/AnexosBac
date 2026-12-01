@@ -24,6 +24,24 @@
         <option value="valtech">VALTECH — 3 × 6 con QR</option>
       </select>
     </label>
+    <div id="opValtech" class="opciones sub" hidden>
+      <div class="qrcampo">
+        <span>Código QR</span>
+        <label class="boton">Subir imagen del QR<input id="qrArchivo" type="file" accept="image/*"></label>
+        <span id="qrNombre" class="nota">Sin QR</span>
+        <button id="qrQuitar" type="button" class="quitar" aria-label="Quitar QR" hidden>×</button>
+      </div>
+      <label>No. Ref.<input id="ref" type="text" placeholder="2026-10578"></label>
+      <label>Papel
+        <select id="papel">
+          <option value="oficio">Oficio (8.5 × 14 in)</option>
+          <option value="carta">Carta (8.5 × 11 in)</option>
+          <option value="a4">A4</option>
+        </select>
+      </label>
+      <label>Texto pequeño a la izquierda<input id="izq" type="text"></label>
+      <label>Encabezado (una línea por renglón)<textarea id="encabezado" rows="5"></textarea></label>
+    </div>
     <label class="zona" id="zona">
       <input id="archivos" type="file" webkitdirectory multiple>
       <strong>Arrastra aquí tus carpetas</strong>
@@ -37,19 +55,6 @@
     <div id="panel" hidden>
       <div class="opciones">
         <label>Nombre del archivo<input id="nombre" type="text"></label>
-        <div id="opValtech" class="opciones sub" hidden>
-          <label>Enlace para el QR<input id="enlace" type="url" placeholder="https://…"><small>El QR se genera aquí mismo con el enlace dentro: no vence mientras el enlace funcione.</small></label>
-          <label>No. Ref.<input id="ref" type="text" placeholder="2026-10578"></label>
-          <label>Papel
-            <select id="papel">
-              <option value="oficio">Oficio (8.5 × 14 in)</option>
-              <option value="carta">Carta (8.5 × 11 in)</option>
-              <option value="a4">A4</option>
-            </select>
-          </label>
-          <label>Texto pequeño a la izquierda<input id="izq" type="text"></label>
-          <label>Encabezado (una línea por renglón)<textarea id="encabezado" rows="5"></textarea></label>
-        </div>
         <label>Ajuste de las fotos
           <select id="ajuste">
             <option value="cover">Llenar el cuadro (recorta bordes)</option>
@@ -68,7 +73,6 @@
 </main>
 <script src="lib/jspdf.umd.min.js"></script>
 <script src="lib/exceljs.min.js"></script>
-<script src="lib/qrcode.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
