@@ -7,17 +7,17 @@ const FRECUENTES = ['VISTA AÉREA COLINDANTE NORTE', 'VISTA AÉREA COLINDANTE SU
 
 // Geometría en mm. La comparten vista previa, PDF y Excel.
 // BAC: A4, 3 × 5 con leyenda bajo cada foto.
-const G = { w: 210, h: 297, papel: 9, x: 9, ancho: 192, tituloY: 12, tituloH: 15.5, y0: 31, col: 60, sepX: 6, foto: 41, sepY: 9, pieY: 284, borde: 0.5, color: '#12304a', por: 15, leyendas: true };
-// VALTECH: 3 × 6 sin leyendas; el alto de las fotos se ajusta al papel.
+const G = { w: 210, h: 297, papel: 9, x: 9, ancho: 192, tituloY: 12, tituloH: 15.5, y0: 31, col: 60, sepX: 6, foto: 41, sepY: 9, pieY: 284, borde: 0.5, color: '#12304a', por: 15, leyendas: true, leyFuente: 'ArialNarrowI', leyPt: 10 };
+// VALTECH: 3 × 6 con leyenda en Calibri 12 cursiva; el alto de las fotos se ajusta al papel.
 const PAPEL = { oficio: [215.9, 355.6, 5], carta: [215.9, 279.4, 1], a4: [210, 297, 9] };
 function geo(d) {
   if (d.formato !== 'valtech') return G;
   const [w, h, papel] = PAPEL[d.papel] || PAPEL.oficio;
-  const ancho = 170, x = (w - ancho) / 2, sepX = 1.5, sepY = 3.5, y0 = 40.5, pieY = h - 6.5;
-  return { valtech: true, w, h, papel, x, ancho, sepX, sepY, y0, pieY, col: (ancho - 2 * sepX) / 3, foto: (pieY - 3 - y0 - 5 * sepY) / 6, borde: 0.3, color: '#000', por: 18, leyendas: false };
+  const ancho = 170, x = (w - ancho) / 2, sepX = 1.5, sepY = 6.8, y0 = 40.5, pieY = h - 6.5; // sepY: franja de la leyenda
+  return { valtech: true, w, h, papel, x, ancho, sepX, sepY, y0, pieY, col: (ancho - 2 * sepX) / 3, foto: (pieY - 2 - y0 - 6 * sepY) / 6, borde: 0.3, color: '#000', por: 18, leyendas: true, leyFuente: 'CalibriI', leyPt: 12, leyMaxAlto: 6.4 };
 }
 const PT = 25.4 / 72;                 // mm por punto
-const TAM_LEYENDA = 10, TAM_PIE = 6.5, TAM_PIE_V = 7;
+const TAM_PIE = 6.5, TAM_PIE_V = 7;
 const celda = (L, i) => ({ x: L.x + (i % 3) * (L.col + L.sepX), y: L.y0 + Math.floor(i / 3) * (L.foto + L.sepY) });
 
 let docs = [], activo = null, guardarT, formatoPref = 'bac', logo = null;
@@ -211,13 +211,15 @@ function partir(t, fuente, pt, max) {
   if (l) lineas.push(l);
   return lineas;
 }
-// 10 pt siempre; solo se reduce si el texto no cabe en dos líneas.
+// Tamaño fijo (BAC 10 pt, VALTECH 12 pt); solo se reduce si el texto no cabe en dos líneas
+// (en VALTECH, además, las dos líneas deben caber en la franja bajo la foto).
 function leyenda(texto, L) {
-  const t = texto.toLocaleUpperCase('es');
-  let pt = TAM_LEYENDA, lineas;
-  do { lineas = partir(t, 'ArialNarrowI', pt, L.col - 5); }
-  while ((lineas.length > 2 || lineas.some(l => medir(l, 'ArialNarrowI', pt) > L.col - 5)) && (pt -= 0.5) >= 5);
-  return { pt, lineas };
+  const t = texto.toLocaleUpperCase('es'), f = L.leyFuente;
+  const cabe = (ls, pt) => ls.length <= 2 && !ls.some(l => medir(l, f, pt) > L.col - 5) && (!L.leyMaxAlto || ls.length < 2 || pt * PT * 2.3 <= L.leyMaxAlto);
+  let pt = L.leyPt, lineas;
+  do { lineas = partir(t, f, pt, L.col - 5); }
+  while (!cabe(lineas, pt) && (pt -= 0.5) >= 5);
+  return { pt, lineas, fuente: f };
 }
 const pieFuente = L => L.valtech ? ['CalibriBI', TAM_PIE_V] : ['CalibriI', TAM_PIE];
 const pieLineas = (d, L) => { const [f, pt] = pieFuente(L); return partir(d.pie, f, pt, L.valtech ? L.w - 16 : L.ancho); };
@@ -304,7 +306,8 @@ function pintarCabecera(hoja, d, L) {
   for (const t of C.textos) hoja.append(textoHtml(t));
 }
 function pintarLeyenda(t, f, L) {
-  const l = leyenda(f.texto, L);
+  const l = leyenda(f.texto, L), [fam, w, st] = FUENTE_CSS[l.fuente];
+  t.style.fontFamily = fam; t.style.fontWeight = w; t.style.fontStyle = st;
   t.textContent = l.lineas.join('\n');
   t.style.fontSize = `calc(${l.pt * PT}*var(--u))`;
 }
@@ -474,7 +477,7 @@ function crearPdf(d) {
       pdf.addImage(dibujarFoto(f, d, L, 16).toDataURL('image/jpeg', 0.88), 'JPEG', c.x, c.y, L.col, L.foto, f.id, 'NONE');
       if (!L.leyendas) return;
       const l = leyenda(f.texto, L);
-      l.lineas.forEach((t, j) => escribir(pdf, t, c.x + L.col / 2, c.y + L.foto + 0.7 + l.pt * PT * (0.95 + j * 1.15), 'ArialNarrowI', l.pt));
+      l.lineas.forEach((t, j) => escribir(pdf, t, c.x + L.col / 2, c.y + L.foto + 0.7 + l.pt * PT * (0.95 + j * 1.15), l.fuente, l.pt));
     });
     const [pf, ppt] = pieFuente(L);
     pieLineas(d, L).forEach((t, j) => escribirSegmentos(pdf, t, L.w / 2, L.pieY + ppt * PT * (0.95 + j * 1.2), pf, ppt));
@@ -539,9 +542,8 @@ function hojaValtech(wb, ws, d, L, p) {
   // Filas del encabezado: cada una termina justo bajo la línea base de su texto.
   const finEnc = [14.3, 19, 23.2, 27, 30.8, 37, L.y0];
   const alturas = finEnc.map((y, i) => y - (i ? finEnc[i - 1] : SUP));
-  for (let r = 0; r < 6; r++) alturas.push(L.foto, r < 5 ? L.sepY : null);
-  alturas.pop();
-  alturas.push(L.pieY - 1.8 - (L.y0 + 6 * L.foto + 5 * L.sepY)); // espacio antes del pie
+  for (let r = 0; r < 6; r++) alturas.push(L.foto, L.sepY); // foto y franja de su leyenda
+  alturas.push(L.pieY - 1.8 - (L.y0 + 6 * (L.foto + L.sepY))); // espacio antes del pie
   const filaPie = alturas.length + 1, n = pieLineas(d, L).length;
   alturas.push(n * TAM_PIE_V * PT * 1.25 + 1.5);
   alturas.forEach((mm, i) => ws.getRow(i + 1).height = ptDe(mm));
@@ -580,6 +582,11 @@ function hojaValtech(wb, ws, d, L, p) {
     const f = d.fotos[p * L.por + i]; if (!f) break;
     const fila = finEnc.length + 1 + Math.floor(i / 3) * 2, col = (i % 3) * 2;
     fotoExcel(wb, ws, d, L, f, fila, col, col === 4 ? 6 : col + 1);
+    if (col === 4) ws.mergeCells(fila + 1, 5, fila + 1, 6);
+    const c = ws.getCell(fila + 1, col + 1), l = leyenda(f.texto, L);
+    c.value = f.texto.toLocaleUpperCase('es');
+    c.font = { name: 'Calibri', size: l.pt, italic: true };
+    c.alignment = { vertical: 'top', horizontal: 'center', wrapText: true };
   }
 
   ws.mergeCells(filaPie, 1, filaPie, 6);
